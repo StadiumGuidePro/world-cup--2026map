@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>World Cup 2026 Host Cities Map</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+body, html { margin:0; padding:0; height:100%; font-family: Arial, sans-serif; }
+#map { position:absolute; top:0; bottom:0; right:0; left:320px; transition:left 0.3s;}
+#sidebar { position:absolute; top:0; left:0; width:320px; bottom:0; background:#f9f9f9; border-right:1px solid #ccc; overflow-y:auto; padding:10px; transition: transform 0.3s;}
+#sidebar h2 { margin-top:0; text-align:center; color:#0057b8;}
+.city-item { padding:8px 10px; cursor:pointer; border-bottom:1px solid #ddd; }
+.city-item:hover { background:#e0f0ff; }
+.filter-section { margin-bottom:15px; text-align:center; }
+button { margin:3px; padding:5px 8px; cursor:pointer; border:1px solid #0057b8; background:#fff; border-radius:3px; color:#0057b8; }
+button.active, button:hover { background:#e0f0ff; }
+.legend { position:absolute; bottom:20px; left:340px; background:white; padding:10px; border-radius:5px; box-shadow:0 0 6px rgba(0,0,0,0.15); font-size:13px; line-height:1.3; }
+.legend strong { color:#0057b8; }
+.popup-title { font-weight:bold; font-size:14px; margin-bottom:5px; }
+.popup-text { font-size:13px; line-height:1.3; }
+.poi-icon { width:16px; height:16px; display:inline-block; margin-right:5px; border-radius:50%; }
+.poi-hotels { background:#ff0000; }
+.poi-restaurants { background:#ffa500; }
+.poi-bars { background:#ff69b4; }
+.poi-atms { background:#ff00ff; }
+.poi-parking { background:#ffff00; }
+.poi-freeparking { background:#00ff00; }
+.poi-taxi { background:#00ffff; }
+.poi-rentcar { background:#800080; }
+.poi-rentbike { background:#008000; }
+.poi-airport { background:#0000ff; }
+.poi-shop { background:#ffa07a; }
+.poi-wc { background:#808080; }
+.poi-police { background:#000; }
+.poi-hospital { background:#f0f; }
+.poi-user { background:#00ff00; }
+@media(max-width:768px){
+  #sidebar { transform: translateX(-320px); position:absolute; z-index:1000; }
+  #map { left:0; }
+  #sidebar.open { transform: translateX(0); }
+  .toggle-sidebar { position:absolute; top:10px; left:10px; z-index:1100; background:#0057b8; color:#fff; border:none; padding:5px 8px; border-radius:3px; cursor:pointer;}
+}
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <h2>Host Cities 2026</h2>
+  <div class="filter-section">
+    <strong>Language:</strong><br>
+    <button onclick="setLanguage('en')">English</button>
+    <button onclick="setLanguage('es')">Español</button>
+    <button onclick="setLanguage('fr')">Français</button>
+    <button onclick="setLanguage('de')">Deutsch</button>
+    <button onclick="setLanguage('pt')">Português</button>
+    <br><br>
+    <strong>Filter by Country:</strong><br>
+    <button onclick="filterCountry('all')">All</button>
+    <button onclick="filterCountry('USA')">USA</button>
+    <button onclick="filterCountry('Canada')">Canada</button>
+    <button onclick="filterCountry('Mexico')">Mexico</button>
+    <br><br>
+    <strong>Filter by City:</strong><br>
+    <div id="city-buttons"></div>
+    <br><strong>Filter by POI:</strong><br>
+    <button onclick="toggleLayer('hotels')">Hotels</button>
+    <button onclick="toggleLayer('restaurants')">Restaurants</button>
+    <button onclick="toggleLayer('bars')">Bars</button>
+    <button onclick="toggleLayer('atms')">ATMs</button>
+    <button onclick="toggleLayer('parking')">Parking</button>
+    <button onclick="toggleLayer('freeparking')">Free Parking</button>
+    <button onclick="toggleLayer('taxi')">Taxi</button>
+    <button onclick="toggleLayer('rentcar')">Rent a Car</button>
+    <button onclick="toggleLayer('rentbike')">Rent a Bike</button>
+    <button onclick="toggleLayer('airport')">Airport</button>
+    <button onclick="toggleLayer('shop')">Shops</button>
+    <button onclick="toggleLayer('wc')">Public WC</button>
+    <button onclick="toggleLayer('police')">Police</button>
+    <button onclick="toggleLayer('hospital')">Hospital</button>
+    <br><br>
+    <button onclick="zoomAll()">Zoom to All</button>
+  </div>
+  <div id="cities-list"></div>
+</div>
+
+<button class="toggle-sidebar" onclick="toggleSidebar()">☰ Menu</button>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// Sidebar toggle
+function toggleSidebar(){ document.getElementById('sidebar').classList.toggle('open'); }
+
+// Map init
+const map = L.map('map').setView([39.5,-98.35],4);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'&copy; OpenStreetMap contributors' }).addTo(map);
+
+// Language system
+let currentLang = 'en';
+const langData = {
+  en: {stadiums: {"los_angeles":"Los Angeles Stadium", "dallas":"Dallas Stadium", "houston":"Houston Stadium", "toronto":"Toronto Stadium", "vancouver":"Vancouver Stadium", "mexico_city":"Mexico City Stadium", "monterrey":"Monterrey Stadium"},
+       cities: {"los_angeles":"Los Angeles", "dallas":"Dallas", "houston":"Houston", "toronto":"Toronto", "vancouver":"Vancouver", "mexico_city":"Mexico City", "monterrey":"Monterrey"} },
+  es: {stadiums: {"los_angeles":"Estadio Los Ángeles", "dallas":"Estadio Dallas", "houston":"Estadio Houston", "toronto":"Estadio Toronto", "vancouver":"Estadio Vancouver", "mexico_city":"Estadio Ciudad de México", "monterrey":"Estadio Monterrey"},
+       cities: {"los_angeles":"Los Ángeles", "dallas":"Dallas", "houston":"Houston", "toronto":"Toronto", "vancouver":"Vancouver", "mexico_city":"Ciudad de México", "monterrey":"Monterrey"} },
+  fr: {stadiums: {"los_angeles":"Stade Los Angeles", "dallas":"Stade Dallas", "houston":"Stade Houston", "toronto":"Stade Toronto", "vancouver":"Stade Vancouver", "mexico_city":"Stade Mexico City", "monterrey":"Stade Monterrey"},
+       cities: {"los_angeles":"Los Angeles", "dallas":"Dallas", "houston":"Houston", "toronto":"Toronto", "vancouver":"Vancouver", "mexico_city":"Mexico City", "monterrey":"Monterrey"} },
+  de: {stadiums: {"los_angeles":"Los Angeles Stadion", "dallas":"Dallas Stadion", "houston":"Houston Stadion", "toronto":"Toronto Stadion", "vancouver":"Vancouver Stadion", "mexico_city":"Mexiko Stadt Stadion", "monterrey":"Monterrey Stadion"},
+       cities: {"los_angeles":"Los Angeles", "dallas":"Dallas", "houston":"Houston", "toronto":"Toronto", "vancouver":"Vancouver", "mexico_city":"Mexico City", "monterrey":"Monterrey"} },
+  pt: {stadiums: {"los_angeles":"Estádio Los Angeles", "dallas":"Estádio Dallas", "houston":"Estádio Houston", "toronto":"Estádio Toronto", "vancouver":"Estádio Vancouver", "mexico_city":"Estádio Cidade do México", "monterrey":"Estádio Monterrey"},
+       cities: {"los_angeles":"Los Angeles", "dallas":"Dallas", "houston":"Houston", "toronto":"Toronto", "vancouver":"Vancouver", "mexico_city":"Cidade do México", "monterrey":"Monterrey"} }
+};
+
+// Host cities
+const cities = [
+  {city:"Los Angeles", country:"USA", coords:[34.0522,-118.2437]},
+  {city:"Dallas", country:"USA", coords:[32.7767,-96.797]},
+  {city:"Houston", country:"USA", coords:[29.7604,-95.3698]},
+  {city:"Toronto", country:"Canada", coords:[43.6532,-79.3832]},
+  {city:"Vancouver", country:"Canada", coords:[49.2827,-123.1207]},
+  {city:"Mexico City", country:"Mexico", coords:[19.4326,-99.1332]},
+  {city:"Monterrey", country:"Mexico", coords:[25.6866,-100.3161]}
+];
+
+// Stadiums
+const stadiums = cities.map(c => ({
+  id: c.city.toLowerCase().replace(/ /g,"_"),
+  name: langData.en.stadiums[c.city.toLowerCase().replace(/ /g,"_")] || c.city+" Stadium",
+  coords: c.coords,
+  city: c.city,
+  country: c.country
+}));
+
+// Stadium markers
+const stadiumMarkers = {};
+stadiums.forEach(s => {
+  stadiumMarkers[s.id] = L.marker(s.coords).addTo(map).bindPopup("<b>"+s.name+"</b><br>"+s.city+", "+s.country);
+});
+
+// Sidebar city buttons
+const cityButtonsDiv = document.getElementById('city-buttons');
+cities.forEach(c => {
+  const btn = document.createElement('button');
+  btn.textContent = c.city;
+  btn.onclick = () => { map.setView(c.coords, 13); };
+  cityButtonsDiv.appendChild(btn);
+});
+
+// Filter by country with city button visibility
+function filterCountry(country) {
+  stadiums.forEach(s => {
+    if (country === 'all' || s.country === country) stadiumMarkers[s.id].addTo(map);
+    else map.removeLayer(stadiumMarkers[s.id]);
+  });
+
+  const buttons = cityButtonsDiv.querySelectorAll('button');
+  buttons.forEach(b => {
+    const id = b.textContent.toLowerCase().replace(/ /g,'_');
+    const cityObj = cities.find(c => c.city.toLowerCase().replace(/ /g,'_') === id);
+    if (country === 'all' || cityObj.country === country) b.style.display = 'block';
+    else b.style.display = 'none';
+  });
+}
+
+// Set language (update stadiums and city names)
+function setLanguage(lang) {
+  currentLang = lang;
+  stadiums.forEach(s => {
+    const id = s.id;
+    const name = langData[lang].stadiums[id] || s.name;
+    stadiumMarkers[id].getPopup().setContent("<b>"+name+"</b><br>"+s.city+", "+s.country);
+  });
+
+  // Update city buttons text
+  const buttons = cityButtonsDiv.querySelectorAll('button');
+  buttons.forEach(b => {
+    const id = b.textContent.toLowerCase().replace(/ /g,'_');
+    b.textContent = langData[lang].cities[id] || b.textContent;
+  });
+}
+
+</script>
+</body>
+</html>
